@@ -1,0 +1,13 @@
+[package]
+name = "amiga-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "amiga"
+crate-type = ["staticlib"]
+
+[dependencies]
+amiga-core = { path = "../core" }
+serde_json = "1"

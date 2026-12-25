@@ -1,0 +1,5 @@
+module CAmiga {
+    header "amiga.h"
+    link "amiga"
+    export *
+}

@@ -1,0 +1,46 @@
+// Connects VS Code's debugger to MacAmiga: macamiga-mcp, inside the app,
+// is the debug adapter. With --attach it opens the app, and debugs the Amiga
+// in its window.
+
+const vscode = require("vscode");
+const { execFile } = require("child_process");
+const fs = require("fs");
+const path = require("path");
+
+const bundleID = "com.accidentalfish.macamiga";
+
+function findServer() {
+  const set = vscode.workspace.getConfiguration("macamiga").get("server");
+  if (set) return Promise.resolve(set);
+  return new Promise((resolve, reject) => {
+    execFile("mdfind", [`kMDItemCFBundleIdentifier == "${bundleID}"`], (error, out) => {
+      const apps = ["/Applications/MacAmiga.app", ...(out || "").split("\n").filter(Boolean)];
+      const found = apps.map((a) => path.join(a, "Contents/MacOS/macamiga-mcp")).find((p) => fs.existsSync(p));
+      if (found) resolve(found);
+      else reject(new Error("MacAmiga isn't installed. Put it in Applications, or set macamiga.server to where macamiga-mcp is."));
+    });
+  });
+}
+
+function activate(context) {
+  context.subscriptions.push(
+    vscode.debug.registerDebugAdapterDescriptorFactory("macamiga", {
+      async createDebugAdapterDescriptor(session) {
+        const hidden = session.configuration.request === "launch" && session.configuration.window === false;
+        return new vscode.DebugAdapterExecutable(await findServer(), hidden ? ["--dap"] : ["--dap", "--attach"]);
+      },
+    }),
+    vscode.debug.registerDebugConfigurationProvider("macamiga", {
+      resolveDebugConfiguration(folder, config) {
+        // F5 with no launch.json, on a source file or program.
+        const file = vscode.window.activeTextEditor && vscode.window.activeTextEditor.document.fileName;
+        if (!config.type && !config.request && file && /\.(asm|s|i|68k)$/i.test(file)) {
+          return { type: "macamiga", request: "launch", name: "Run on MacAmiga", program: file };
+        }
+        return config;
+      },
+    })
+  );
+}
+
+module.exports = { activate, deactivate() {} };
