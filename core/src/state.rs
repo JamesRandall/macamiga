@@ -35,6 +35,10 @@ impl<'a> State<'a> {
             Mode::Load { data, at } => !self.failed && *at == data.len(),
         }
     }
+    /// Loading, and there's no more: what's asked for next is newer than the state.
+    pub fn at_end(&self) -> bool {
+        matches!(&self.mode, Mode::Load { data, at } if *at == data.len())
+    }
     pub fn fail(&mut self) {
         self.failed = true;
     }

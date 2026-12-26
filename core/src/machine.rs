@@ -248,5 +248,6 @@ impl Amiga {
     pub fn sync_chips(&mut self, s: &mut State) {
         self.cpu.sync(s);
         self.board.sync_chips(s);
+        self.board.denise.sync_latch(s);
     }
 }

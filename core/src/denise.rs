@@ -68,6 +68,8 @@ pub struct Denise {
     /// The same as pixels: alpha, blue, green, red. The second half's for extra half-brite.
     rgba: [u32; 256],
     dat: [u64; 8],
+    /// All the planes as they were when plane 1 arrived: the next words can be here before the scroll's reached.
+    latch: [u64; 8],
     shift: [u64; 8],
     pending: [bool; 2],
     /// Pixels before the shifters are empty.
@@ -118,7 +120,7 @@ impl Denise {
     pub fn new(chipset: Chipset) -> Denise {
         let mut d = Denise {
             chipset, bplcon0: 0, bplcon1: 0, bplcon2: 0, bplcon3: 0, bplcon4: 0, fmode: 0, diwstrt: 0, diwstop: 0, diwhigh: 0, clxcon: 0, clxcon2: 0, clxdat: 0,
-            colours: [0; 256], rgba: [0xFF00_0000; 256], dat: [0; 8], shift: [0; 8], pending: [false; 2], left: 0, sprites: Default::default(), showing: 0, armed: 0, open: false, open_at: 0, close_at: 0x100,
+            colours: [0; 256], rgba: [0xFF00_0000; 256], dat: [0; 8], latch: [0; 8], shift: [0; 8], pending: [false; 2], left: 0, sprites: Default::default(), showing: 0, armed: 0, open: false, open_at: 0, close_at: 0x100,
             fetched: false, planes: 0, resolution: 0, held: 0xFF00_0000, history: [[0; 4]; 2], late: [(0, 0); 4], late_count: 0, pipe: Default::default(), plain: 0xF, last_row: 0, frame: frame(), finished: frame(), ready: false, row: 0, superhires: false, hidden: false,
             show_planes: 0xFF, show_sprites: 0xFF, used: NOTHING,
         };
@@ -164,6 +166,7 @@ impl Denise {
     pub fn plane(&mut self, p: usize, v: u64) {
         self.dat[p] = v;
         if p == 0 {
+            self.latch = self.dat;
             self.pending = [true; 2];
             self.fetched = true;
         }
@@ -331,7 +334,7 @@ impl Denise {
                     self.pending[f] = false;
                     self.left = mask as u8 + 1;
                     for p in (f..8).step_by(2) {
-                        self.shift[p] = self.dat[p];
+                        self.shift[p] = self.latch[p];
                     }
                 }
             }
@@ -640,6 +643,17 @@ fn rgba(c: u32) -> u32 {
     0xFF00_0000 | (c & 0xFF) << 16 | c & 0xFF00 | c >> 16 & 0xFF
 }
 
+impl Denise {
+    /// This goes at the end of a saved state, which older ones don't have.
+    pub fn sync_latch(&mut self, s: &mut State) {
+        if s.at_end() {
+            self.latch = self.dat;
+        } else {
+            self.latch.sync(s);
+        }
+    }
+}
+
 impl Sync for Denise {
     fn sync(&mut self, s: &mut State) {
         self.bplcon0.sync(s);
@@ -691,6 +705,35 @@ impl Sync for Denise {
             }
             self.window();
             self.plan();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Planes that are all the same stay together, however far they're scrolled.
+    #[test]
+    fn scrolling_keeps_planes_together() {
+        for scroll in 0..16u16 {
+            let mut d = Denise::new(Chipset::Ocs);
+            d.bplcon0 = 0x4000;
+            d.bplcon1 = scroll * 0x11;
+            d.plan();
+            let mut seen = [false; 2];
+            for h in 0x28..0xD0u16 {
+                let p = [0, 4, 0, 2, 0, 3, 0, 1][h as usize & 7];
+                if p > 0 {
+                    d.plane(p - 1, if h & 8 != 0 { u64::MAX } else { 0 });
+                }
+                for i in 0..2 {
+                    let code = d.pixel(h * 2 + 3 + i, 100).code[0];
+                    assert!(code == 0 || code == 15, "scrolled by {scroll}, planes {code:04b} at clock {h:#x}");
+                    seen[(code != 0) as usize] = true;
+                }
+            }
+            assert_eq!(seen, [true; 2]);
         }
     }
 }
