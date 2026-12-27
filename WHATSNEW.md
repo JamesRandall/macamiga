@@ -1,3 +1,8 @@
+## 0.1.1 — December 2026
+
+- An AI agent, or an editor, that goes before it’s been answered no longer ends the app.
+- In the debugger, F7 always steps forwards and ⇧F7 always steps back. macOS could take one for the other.
+
 ## 0.1 — December 2026
 
 - Ten Amigas, from the A1000 to the A4000 and the CD32: the 68000 to the 68060, the original, enhanced and AGA chips, clock for clock.
