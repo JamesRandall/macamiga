@@ -372,3 +372,26 @@ fn resets_from_the_keyboard() {
     seconds(&mut s, 3.0);
     assert!(!s.amiga.board.overlay, "it didn't start again");
 }
+
+/// A button's a switch to ground, so it reads as pressed whether its line's been released or driven high.
+#[test]
+fn buttons_pull_down_a_driven_line() {
+    let mut s = new(json!({}));
+    // The right (bit 5) and middle (bit 6) buttons, or fire 2 and 3: pins 9 and 5 of each port.
+    let lines = [(0, 32, 10), (0, 64, 8), (1, 32, 14), (1, 64, 12)];
+    let mut read = |port: u8, bits: u16, potgo: u16, bit: u16| {
+        s.port(port, bits, 128, 128);
+        seconds(&mut s, 0.02);
+        s.amiga.board.paula.potgo = potgo;
+        let v = s.amiga.board.custom_peek(0x016) >> bit & 1;
+        s.port(port, 0, 128, 128);
+        v
+    };
+    for (port, button, bit) in lines {
+        for (potgo, name) in [(0, "released"), (0xFF00, "driven high")] {
+            assert_eq!(read(port, 0, potgo, bit), 1, "port {port} bit {bit} {name}, up");
+            assert_eq!(read(port, button, potgo, bit), 0, "port {port} bit {bit} {name}, pressed");
+        }
+        assert_eq!(read(port, 0, 0xAA00, bit), 0, "port {port} bit {bit} driven low");
+    }
+}

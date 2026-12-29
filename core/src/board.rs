@@ -409,7 +409,8 @@ impl Board {
                 let (dat, out) = (base + k * 2, base + k * 2 + 1);
                 let mut level = true;
                 if g >> out & 1 != 0 {
-                    level = g >> dat & 1 != 0;
+                    // Driving it high is only a pull-up: a button still shorts it to ground.
+                    level = g >> dat & 1 != 0 && p.bits & button == 0;
                 } else if k == 1 && self.pad_mode(i) {
                     // Blue, red, yellow, green, forward, back, play; then ones to say what it is.
                     let order = [32u16, 16, 256, 128, 2048, 1024, 512];
