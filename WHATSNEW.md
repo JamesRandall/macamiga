@@ -1,3 +1,7 @@
+## 0.1.2 — December 2026
+
+- The second and third buttons, on a mouse or a joystick, work in programs that missed them before.
+
 ## 0.1.1 — December 2026
 
 - An AI agent, or an editor, that goes before it’s been answered no longer ends the app.
