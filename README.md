@@ -64,3 +64,11 @@ MACAMIGA_SELFTEST=/tmp/test build/MacAmiga.app/Contents/MacOS/MacAmiga    # resu
 ```
 
 MacAmiga is under the GPL. AROS is under the AROS Public License.
+
+## Licensing
+
+This project is publicly distributed under the GNU General Public License, version 3 or later.
+
+James Randall, as copyright holder, retains the right to distribute and license his original code under alternative terms, including incorporation into proprietary commercial products published under the Playable Things brand.
+
+Third-party components remain subject to their respective licences. This statement does not alter the rights granted to recipients under the GNU General Public License.
