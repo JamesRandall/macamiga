@@ -297,6 +297,14 @@ fn floppies_are_kept_in_files() {
     assert_eq!(names(&path("copies/a.adf")), ["Other"]);
     let v = command(&mut s, "open", a);
     assert_eq!(v["files"][0]["path"], "Other", "{v}");
+    // A blank in its place: what was written's kept, and what's written next isn't put over it.
+    command(&mut s, "disc", json!({"do": "write", "file": "Third", "text": "x"}));
+    command(&mut s, "disc", json!({"do": "blank"}));
+    let kept = std::fs::read(path("copies/a.adf")).unwrap();
+    assert_eq!(names(&path("copies/a.adf")).len(), 2);
+    command(&mut s, "disc", json!({"do": "write", "file": "Fourth", "text": "x"}));
+    command(&mut s, "save_floppies", json!({}));
+    assert_eq!(std::fs::read(path("copies/a.adf")).unwrap(), kept);
     std::fs::remove_dir_all(d).unwrap();
 }
 

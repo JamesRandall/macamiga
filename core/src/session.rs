@@ -1112,6 +1112,7 @@ impl Session {
             Some("blank") => {
                 let mut d = blank(a, self.amiga.config.floppies[n] == 2 && flag(a, "highDensity"))?;
                 d.name = a["label"].as_str().unwrap_or("Blank").into();
+                self.save_floppies()?;
                 self.amiga.insert(n, Some(Arc::new(d)));
             }
             Some("protect") => {
