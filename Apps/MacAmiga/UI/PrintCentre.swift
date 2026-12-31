@@ -3,16 +3,8 @@ import AmigaKit
 import PDFKit
 import SwiftUI
 
-/// Everything the Amiga has printed, on paper.
-@MainActor @Observable
-final class PrintCentre {
-    static let shared = PrintCentre()
-    private(set) var bytes: [UInt8] = []
-    private(set) var pages = Printout([])
-    var settings = PrintSettings() { didSet { lay() } }
-    @ObservationIgnored private var laying = false
-    /// Dots for a dot-matrix printer: eight by eight, from the Mac's own typewriter face.
-    @ObservationIgnored let font: [UInt8] = {
+extension PrintCentre {
+    static func dots() -> [UInt8] {
         var out: [UInt8] = []
         let f = NSFont.monospacedSystemFont(ofSize: 40, weight: .medium)
         for code in 32..<128 {
@@ -33,24 +25,6 @@ final class PrintCentre {
             }
         }
         return out
-    }()
-
-    func print(_ b: [UInt8]) {
-        bytes += b
-        bytes.removeFirst(max(0, bytes.count - 4_000_000))
-        guard !laying else { return }
-        laying = true
-        Task { try? await Task.sleep(for: .milliseconds(120)); laying = false; lay() }
-    }
-    private func lay() { pages = Printout(bytes, settings: settings) }
-    func clear() { bytes = []; lay() }
-
-    var pdf: Data { pages.pdf(font: font, title: "Printed by MacAmiga") }
-    func exportPDF() {
-        let p = NSSavePanel()
-        p.allowedContentTypes = [.pdf]
-        p.nameFieldStringValue = "Printout.pdf"
-        if p.runModal() == .OK, let u = p.url { do { try pdf.write(to: u) } catch { Machine.shared.error = error.localizedDescription } }
     }
     func printOnMac() {
         guard let document = PDFDocument(data: pdf) else { return }

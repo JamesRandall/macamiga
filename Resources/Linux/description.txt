@@ -1,0 +1,5 @@
+Description: Amiga emulator
+ MacAmiga emulates the Amigas, from the A1000 to the A4000 and the CD32, with
+ floppies, hard discs, a mouse and a printer. AROS, a free ROM, is built in.
+ It has a game library, save states and rewind, a debugger that steps
+ backwards, and an MCP server for AI agents (macamiga-mcp).

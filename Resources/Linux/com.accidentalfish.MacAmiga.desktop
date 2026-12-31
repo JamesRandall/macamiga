@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=MacAmiga
+GenericName=Amiga Emulator
+Comment=The Amigas, from the A1000 to the A4000 and the CD32: discs, a library and a debugger
+Exec=@EXEC@ %U
+Icon=com.accidentalfish.MacAmiga
+Terminal=false
+StartupNotify=true
+Categories=Game;Emulator;
+Keywords=Commodore;Amiga;Workbench;Kickstart;Emulator;68000;
+MimeType=application/x-macamiga-state;application/x-amiga-disk-format;application/x-macamiga-harddisc;application/x-lha;application/zip;application/gzip;text/x-m68k-source;

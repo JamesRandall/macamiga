@@ -1,8 +1,11 @@
-import AppKit
+import Foundation
+import Observation
 import AmigaAgent
 import AmigaKit
+#if os(macOS)
+import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
+#endif
 
 /// The Amiga in the window: what the menus, toolbar, library and agents all
 /// work.
@@ -18,6 +21,8 @@ final class Machine {
     }
 
     @ObservationIgnored private(set) var host: EmulatorHost?
+    /// What draws the window, for the tests and the mouse. (Linux sets it.)
+    @ObservationIgnored weak var renderer: Renderer?
     /// How many times it's been switched on.
     private(set) var timesOn = 0
     private(set) var isOn = false
@@ -245,7 +250,7 @@ final class Machine {
 
     /// How floppies from files are kept, for the core.
     private func keeping(_ u: URL) -> [String: Any] {
-        ["copies": AppSettings.folder("Discs").path, "copy": AppSettings.shared.keepOriginals || u.path.hasPrefix(Bundle.main.bundlePath)]
+        ["copies": AppSettings.folder("Discs").path, "copy": AppSettings.shared.keepOriginals || AppSettings.isOurs(u)]
     }
 
     /// Puts a file in and (unless told not to) starts it. Says what it was.
@@ -270,7 +275,7 @@ final class Machine {
         }
         guard let h = switchOn() else { throw AmigaError(error ?? "The Amiga couldn’t start.") }
         // The first time a disc's used, it's kept as it was, in case what's written to it is regretted.
-        if e == "adf", !AppSettings.shared.keepOriginals, FileManager.default.isWritableFile(atPath: u.path), !u.path.hasPrefix(AppSettings.folder.path), !u.path.hasPrefix(Bundle.main.bundlePath) {
+        if e == "adf", !AppSettings.shared.keepOriginals, FileManager.default.isWritableFile(atPath: u.path), !u.path.hasPrefix(AppSettings.folder.path), !AppSettings.isOurs(u) {
             let b = AppSettings.folder("Original Discs").appendingPathComponent(u.lastPathComponent)
             if !FileManager.default.fileExists(atPath: b.path) { try? FileManager.default.copyItem(at: u, to: b) }
         }
@@ -285,7 +290,7 @@ final class Machine {
         }
         if run { began(u, r["kind"] as? String ?? "") }
         AppSettings.shared.remember(u)
-        NSDocumentController.shared.noteNewRecentDocumentURL(u)
+        Platform.noteRecent(u)
         refreshMedia()
         debugger.changed()
         return r
@@ -298,7 +303,7 @@ final class Machine {
         if let j = g?.joystick ?? included?.joystick, j != s.keyboardJoystick {
             s.keyboardJoystick = j
             InputCenter.shared.releaseKeys()
-            if j { say("The arrow keys and the space bar are the joystick: ⌘J changes that") }
+            if j { say("The arrow keys and the space bar are the joystick: \(Platform.key)J changes that") }
         }
         resume()
         AppSettings.shared.remember(u)
@@ -334,16 +339,9 @@ final class Machine {
         refreshMedia()
     }
 
-    static func types(_ l: [String]) -> [UTType] { l.compactMap { UTType(filenameExtension: $0) } }
-    private func choose(_ types: [String]?, _ message: String) -> URL? {
-        let p = NSOpenPanel()
-        if let types { p.allowedContentTypes = Self.types(types) }
-        p.message = message
-        return p.runModal() == .OK ? p.url : nil
-    }
     // (Any file can be chosen, as programs' names don't say what they are.)
-    func openFile() { if let u = choose(nil, "Choose a disc, a program, or a hard disc") { open(u) } }
-    func insertDisc(_ drive: Int) { if let u = choose(Self.discTypes + Self.archiveTypes, "Choose the disc for DF\(drive):") { insert(u, drive: drive) } }
+    func openFile() { Platform.choose([], "Choose a disc, a program, or a hard disc") { self.open($0) } }
+    func insertDisc(_ drive: Int) { Platform.choose(Self.discTypes + Self.archiveTypes, "Choose the disc for DF\(drive):") { self.insert($0, drive: drive) } }
 
     /// The discs of a game that has several files, beside this one: itself too.
     func otherDiscs(_ u: URL?) -> [URL] {
@@ -357,15 +355,12 @@ final class Machine {
 
     /// A new, formatted disc, in a file.
     func newDisc(_ drive: Int) {
-        let p = NSSavePanel()
-        p.allowedContentTypes = Self.types(["adf"])
-        p.nameFieldStringValue = "My Disc.adf"
-        p.message = "Where the new disc’s kept"
-        guard p.runModal() == .OK, let u = p.url else { return }
-        self.do {
-            try Amiga.command("new_disc", ["path": u.path, "label": u.deletingPathExtension().lastPathComponent, "highDensity": setup.floppies[drive] == 2])
-            _ = try start(u, run: false, drive: drive)
-            say("A new disc’s in DF\(drive):")
+        Platform.save(as: "My Disc.adf", "Where the new disc’s kept") { [self] u in
+            self.do {
+                try Amiga.command("new_disc", ["path": u.path, "label": u.deletingPathExtension().lastPathComponent, "highDensity": setup.floppies[drive] == 2])
+                _ = try start(u, run: false, drive: drive)
+                say("A new disc’s in DF\(drive):")
+            }
         }
     }
 
@@ -381,16 +376,14 @@ final class Machine {
 
     /// Types what's on the clipboard.
     func paste() {
-        guard let s = NSPasteboard.general.string(forType: .string), !s.isEmpty else { return }
-        type(s)
+        Platform.text { if !$0.isEmpty { self.type($0) } }
     }
     func type(_ s: String) { host?.send { _ = try? $0.command("type", ["text": s]) } }
     func stopTyping() { host?.send { _ = try? $0.command("stop_typing") } }
     /// Copies the words on the screen.
     func copyText() {
         guard let h = host, let t = try? h.ask({ $0.object("screen_text")["text"] as? String ?? "" }) else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(t, forType: .string)
+        Platform.copy(t)
         say("Copied the text")
     }
 
@@ -483,13 +476,10 @@ final class Machine {
         self.do { try loadState(quickURL(slot)); say("Loaded") }
     }
     func saveStateAs() {
-        let p = NSSavePanel()
-        p.allowedContentTypes = Self.types([Self.stateType])
-        p.nameFieldStringValue = "\(title).\(Self.stateType)"
-        guard host != nil, p.runModal() == .OK, let u = p.url else { return }
-        self.do { try saveState(u) }
+        guard host != nil else { return }
+        Platform.save(as: "\(title).\(Self.stateType)") { [self] u in self.do { try saveState(u) } }
     }
-    func loadStateFrom() { if let u = choose([Self.stateType], "Choose a state") { open(u) } }
+    func loadStateFrom() { Platform.choose([Self.stateType], "Choose a state") { self.open($0) } }
 
     // MARK: Pictures and movies
 
@@ -506,8 +496,7 @@ final class Machine {
     }
     func copyScreenshot() {
         guard let i = host?.published.picture.image() else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects([NSImage(cgImage: i, size: .zero)])
+        Platform.copy(i)
         say("Copied")
     }
     func toggleRecording() {
@@ -531,6 +520,7 @@ enum Windows {
     enum ID: String, CaseIterable {
         case welcome, console, library, disc, configure, machines = "my-machines", printer, debugger, graphics, chips, agentSetup = "mcp-setup", agentLog = "mcp-log", whatsNew = "whats-new", roms
     }
+    #if os(macOS)
     static var action: OpenWindowAction?
     static var dismiss: DismissWindowAction?
     static func adopt(_ open: OpenWindowAction, _ dismiss: DismissWindowAction) {
@@ -542,4 +532,6 @@ enum Windows {
         action?(id: id.rawValue)
         NSApp.activate()
     }
+    static func close(_ id: ID) { dismiss?(id: id.rawValue) }
+    #endif
 }
